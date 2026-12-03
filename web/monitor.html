@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LinkFlow · 服务端实时监控台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #090d16; color: #e2e8f0;
+    min-height: 100vh; padding: 28px 32px;
+    background-image: radial-gradient(circle at 12% 10%, rgba(79,70,229,0.16), transparent 36%),
+                      radial-gradient(circle at 88% 85%, rgba(16,185,129,0.12), transparent 36%);
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-icon {
+    width: 38px; height: 38px; border-radius: 11px;
+    background: linear-gradient(135deg, #4f46e5, #06b6d4);
+    display: flex; align-items: center; justify-content: center; color: #fff;
+  }
+  .top h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.3px; }
+  .top p { font-size: 12px; color: #64748b; margin-top: 2px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(16,185,129,0.14); color: #34d399; border: 1px solid rgba(16,185,129,0.28);
+    padding: 6px 14px; border-radius: 99px; font-size: 12px; font-weight: 600;
+  }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 4px rgba(52,211,153,0.22); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+  .stat {
+    background: rgba(22, 31, 51, 0.78); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 18px 20px;
+  }
+  .stat .label { font-size: 12px; color: #94a3b8; font-weight: 500; }
+  .stat .val { font-size: 28px; font-weight: 800; margin-top: 6px; color: #f8fafc; letter-spacing: -0.5px; }
+  .stat .val.accent { color: #818cf8; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+  .panel {
+    background: rgba(22, 31, 51, 0.78); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 18px 20px;
+  }
+  .panel h2 { font-size: 13px; font-weight: 700; color: #cbd5e1; margin-bottom: 12px; letter-spacing: .3px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  th { color: #64748b; font-size: 11.5px; font-weight: 600; text-transform: uppercase; }
+  .tag {
+    display: inline-block; background: rgba(99,102,241,0.16); color: #a5b4fc;
+    padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  }
+  #logBox {
+    height: 240px; overflow-y: auto; background: #050811;
+    border: 1px solid rgba(255,255,255,0.06); border-radius: 12px;
+    padding: 14px 16px; font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 12px; line-height: 1.75; color: #94a3b8;
+  }
+  .log-line { white-space: pre-wrap; }
+  .log-priv { color: #38bdf8; }
+  .log-grp { color: #c084fc; }
+  .log-file { color: #fbbf24; }
+  .log-sys { color: #34d399; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>LinkFlow 中心转发服务器监控台</h1>
+        <p>原生 Java ServerSocket · 定向路由与心跳看门狗实时视图</p>
+      </div>
+    </div>
+    <span class="pill" id="connStatus"><span class="pulse"></span>正在连接...</span>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">当前在线用户</div><div class="val accent" id="sClients">0</div></div>
+    <div class="stat"><div class="label">当前活跃群组</div><div class="val" id="sGroups">0</div></div>
+    <div class="stat"><div class="label">TCP 监听端口</div><div class="val" id="sPort">8080</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>在线用户列表（断网/关页自动剔除）</h2>
+      <table>
+        <thead><tr><th>用户名</th><th>客户端 IP:Port</th><th>上线</th><th>最近心跳</th></tr></thead>
+        <tbody id="clientBody"></tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <h2>活跃群组（严格定向转发）</h2>
+      <table>
+        <thead><tr><th>ID</th><th>群名称</th><th>创建者</th><th>在线成员</th></tr></thead>
+        <tbody id="groupBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>实时协议转发与心跳日志</h2>
+    <div id="logBox"></div>
+  </div>
+</div>
+
+<script>
+const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+const ws = new WebSocket(`${proto}//${location.host}/ws/monitor`);
+ws.onopen = () => {
+  document.getElementById('connStatus').innerHTML = '<span class="pulse"></span>服务端运行中';
+};
+ws.onclose = () => {
+  const el = document.getElementById('connStatus');
+  el.textContent = '● 监控连接已断开';
+  el.style.background = 'rgba(239,68,68,0.16)';
+  el.style.color = '#f87171';
+};
+ws.onmessage = (ev) => {
+  const msg = JSON.parse(ev.data);
+  if (msg.type === 'monitor_state') {
+    document.getElementById('sPort').textContent = msg.port;
+    document.getElementById('sClients').textContent = msg.clients.length;
+    document.getElementById('sGroups').textContent = msg.groups.length;
+    document.getElementById('clientBody').innerHTML = msg.clients.map(c =>
+      `<tr><td><span class="tag">${esc(c.username)}</span></td><td>${esc(c.address)}</td><td>${esc(c.loginTime)}</td><td>${esc(c.lastActive)}</td></tr>`
+    ).join('') || '<tr><td colspan="4" style="color:#64748b">暂无在线用户</td></tr>';
+    document.getElementById('groupBody').innerHTML = msg.groups.map(g =>
+      `<tr><td>${esc(g.groupId)}</td><td><b>${esc(g.groupName)}</b></td><td>${esc(g.creator)}</td><td>${esc(g.members.join('、'))}</td></tr>`
+    ).join('') || '<tr><td colspan="4" style="color:#64748b">暂无活跃群组</td></tr>';
+  } else if (msg.type === 'monitor_log') {
+    const box = document.getElementById('logBox');
+    const div = document.createElement('div');
+    let cls = 'log-line';
+    if (msg.line.includes('[私聊]')) cls += ' log-priv';
+    else if (msg.line.includes('[群聊') || msg.line.includes('[建群]')) cls += ' log-grp';
+    else if (msg.line.includes('[文件') || msg.line.includes('[图片') || msg.line.includes('[传输')) cls += ' log-file';
+    else if (msg.line.includes('上线') || msg.line.includes('启动')) cls += ' log-sys';
+    div.className = cls;
+    div.textContent = msg.line;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+};
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+</script>
+</body>
+</html>

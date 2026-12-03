@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LinkFlow · 多人实时聊天</title>
+<style>
+  :root {
+    --page-bg: #eef2f6;
+    --shell-bg: #ffffff;
+    --sidebar-bg: #f8fafc;
+    --chat-bg: #f9fafb;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --border: rgba(15, 23, 42, 0.08);
+    --border-strong: rgba(15, 23, 42, 0.14);
+    --text: #0f172a;
+    --text-2: #475569;
+    --muted: #94a3b8;
+    --accent: #4f46e5;
+    --accent-2: #6366f1;
+    --accent-soft: rgba(79, 70, 229, 0.10);
+    --green: #10b981;
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.10);
+    --bubble-self-bg: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+    --bubble-self-shadow: 0 6px 18px rgba(79, 70, 229, 0.22);
+    --bubble-peer-bg: #ffffff;
+    --bubble-peer-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    --glass: rgba(255, 255, 255, 0.82);
+    --shell-shadow: 0 20px 60px rgba(15, 23, 42, 0.08), 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+
+  [data-theme="dark"] {
+    --page-bg: #090d16;
+    --shell-bg: #0f1624;
+    --sidebar-bg: #111827;
+    --chat-bg: #0b1120;
+    --surface: #161f33;
+    --surface-2: #1e293b;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --text: #f1f5f9;
+    --text-2: #cbd5e1;
+    --muted: #64748b;
+    --accent: #6366f1;
+    --accent-2: #818cf8;
+    --accent-soft: rgba(99, 102, 241, 0.18);
+    --green: #34d399;
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.16);
+    --bubble-self-bg: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+    --bubble-self-shadow: 0 8px 22px rgba(79, 70, 229, 0.30);
+    --bubble-peer-bg: #161f33;
+    --bubble-peer-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+    --glass: rgba(15, 22, 36, 0.80);
+    --shell-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--page-bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    transition: background .25s ease, color .25s ease;
+  }
+
+  /* 滚动条微调 */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+
+  /* 登录遮罩 */
+  #loginOverlay {
+    position: fixed; inset: 0; z-index: 100;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(99, 102, 241, 0.22), transparent 42%),
+      radial-gradient(circle at 82% 78%, rgba(16, 185, 129, 0.18), transparent 44%),
+      var(--page-bg);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .login-card {
+    background: var(--glass);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid var(--border-strong);
+    width: 400px; max-width: 100%;
+    padding: 38px 34px 32px;
+    border-radius: 24px;
+    box-shadow: var(--shell-shadow);
+    text-align: center;
+    animation: popIn .35s cubic-bezier(.16,1,.3,1);
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(14px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .brand-mark {
+    width: 52px; height: 52px; margin: 0 auto 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #4f46e5, #06b6d4);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; box-shadow: 0 12px 24px rgba(79, 70, 229, 0.28);
+  }
+  .login-card h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 6px; }
+  .login-card p { font-size: 13px; color: var(--text-2); margin-bottom: 26px; }
+  .input-wrap { position: relative; margin-bottom: 14px; }
+  .login-card input {
+    width: 100%; padding: 13px 16px; font-size: 15px;
+    background: var(--surface); color: var(--text);
+    border: 1.5px solid var(--border-strong); border-radius: 13px; outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .login-card input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  .login-card button {
+    width: 100%; padding: 13px; font-size: 15px; font-weight: 600;
+    background: var(--bubble-self-bg); color: #fff; border: none; border-radius: 13px;
+    cursor: pointer; box-shadow: var(--bubble-self-shadow);
+    transition: transform .15s, opacity .15s;
+  }
+  .login-card button:hover { opacity: 0.94; transform: translateY(-1px); }
+  .login-card button:active { transform: translateY(0); }
+  #loginError { color: var(--danger); font-size: 13px; min-height: 20px; margin-top: 12px; }
+  .login-foot {
+    margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--muted);
+    display: flex; justify-content: center; gap: 12px;
+  }
+
+  /* 悬浮圆角主窗口 */
+  #app {
+    width: 100%; max-width: 1320px; height: 100%;
+    background: var(--shell-bg);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    box-shadow: var(--shell-shadow);
+    display: flex; overflow: hidden;
+    position: relative;
+  }
+
+  /* 左侧边栏 */
+  .sidebar {
+    width: 292px; background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; flex-shrink: 0;
+  }
+  .profile-bar {
+    padding: 18px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .profile-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .avatar {
+    width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; color: #fff; font-size: 15px; letter-spacing: .3px;
+  }
+  .avatar-sm { width: 32px; height: 32px; border-radius: 10px; font-size: 13px; }
+  .profile-meta { min-width: 0; }
+  .profile-name { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .profile-status { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+  .dot-live {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  }
+  .icon-actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; text-decoration: none; transition: all .15s;
+  }
+  .icon-btn:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+  .section-header {
+    padding: 16px 16px 8px; font-size: 11px; font-weight: 700;
+    color: var(--muted); letter-spacing: .6px; text-transform: uppercase;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .count-pill {
+    background: var(--surface-2); color: var(--text-2);
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px;
+  }
+  .btn-create-group {
+    background: var(--accent-soft); color: var(--accent);
+    border: none; border-radius: 8px; padding: 4px 10px;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; transition: all .15s;
+  }
+  .btn-create-group:hover { background: var(--accent); color: #fff; }
+
+  .list-scroll { flex: 1; overflow-y: auto; padding: 2px 10px 12px; }
+  .nav-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 10px; border-radius: 12px; cursor: pointer;
+    margin-bottom: 3px; transition: background .15s, transform .12s;
+  }
+  .nav-item:hover { background: var(--surface-2); }
+  .nav-item.active { background: var(--accent-soft); }
+  .nav-item.active .nav-name { color: var(--accent); font-weight: 700; }
+  .nav-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .nav-info { min-width: 0; }
+  .nav-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .badge {
+    background: var(--danger); color: #fff; font-size: 11px; font-weight: 700;
+    min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .empty-tip {
+    font-size: 12px; color: var(--muted); padding: 14px 12px;
+    text-align: center; border: 1px dashed var(--border-strong); border-radius: 12px; margin-top: 4px;
+  }
+
+  /* 右侧主聊天区 */
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--chat-bg); position: relative; }
+
+  #welcomePane {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 40px; text-align: center;
+  }
+  .welcome-icon {
+    width: 64px; height: 64px; border-radius: 20px;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center; margin-bottom: 18px;
+  }
+  #welcomePane h2 { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 10px; }
+  #welcomePane p { max-width: 420px; font-size: 14px; color: var(--text-2); line-height: 1.75; }
+  .feature-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; }
+  .chip {
+    font-size: 12px; color: var(--text-2); background: var(--surface);
+    border: 1px solid var(--border); padding: 6px 12px; border-radius: 99px;
+  }
+
+  #chatPane { flex: 1; display: none; flex-direction: column; min-height: 0; position: relative; }
+  .chat-header {
+    height: 66px; background: var(--glass); backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .chat-header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .chat-title { font-size: 15px; font-weight: 700; }
+  .chat-sub { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 480px; }
+  .btn-leave {
+    background: var(--danger-soft); color: var(--danger); border: none; border-radius: 9px;
+    padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; transition: opacity .15s;
+  }
+  .btn-leave:hover { opacity: 0.85; }
+
+  .messages {
+    flex: 1; overflow-y: auto; padding: 22px 26px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .msg-row {
+    display: flex; flex-direction: column; max-width: 72%;
+    animation: fadeSlideUp .2s cubic-bezier(.16,1,.3,1);
+  }
+  @keyframes fadeSlideUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .msg-row.self { align-self: flex-end; align-items: flex-end; }
+  .msg-row.peer { align-self: flex-start; align-items: flex-start; }
+  .msg-meta { font-size: 11px; color: var(--muted); margin-bottom: 5px; padding: 0 4px; }
+  .bubble {
+    padding: 11px 15px; border-radius: 16px; font-size: 14px; line-height: 1.6;
+    word-break: break-word; white-space: pre-wrap;
+  }
+  .msg-row.self .bubble {
+    background: var(--bubble-self-bg); color: #fff;
+    border-bottom-right-radius: 5px; box-shadow: var(--bubble-self-shadow);
+  }
+  .msg-row.peer .bubble {
+    background: var(--bubble-peer-bg); color: var(--text);
+    border: 1px solid var(--border); border-bottom-left-radius: 5px;
+    box-shadow: var(--bubble-peer-shadow);
+  }
+  .sys-notice {
+    align-self: center; font-size: 12px; color: var(--text-2);
+    background: var(--surface-2); padding: 5px 14px; border-radius: 99px;
+  }
+  .img-wrap { display: flex; flex-direction: column; gap: 6px; }
+  .img-thumb {
+    max-width: 280px; max-height: 220px; border-radius: 14px; cursor: zoom-in;
+    display: block; border: 1px solid var(--border); box-shadow: var(--bubble-peer-shadow);
+    transition: transform .18s ease;
+  }
+  .img-thumb:hover { transform: scale(1.02); }
+  .msg-actions { display: flex; gap: 6px; opacity: 0.72; transition: opacity .15s; }
+  .msg-row:hover .msg-actions { opacity: 1; }
+  .msg-row.self .msg-actions { justify-content: flex-end; }
+  .mini-act {
+    background: var(--surface); color: var(--text-2); border: 1px solid var(--border-strong);
+    padding: 3px 9px; border-radius: 7px; font-size: 11px; font-weight: 600;
+    cursor: pointer; text-decoration: none; transition: all .15s;
+  }
+  .mini-act:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .file-card {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: 14px;
+    padding: 12px 14px; min-width: 270px; max-width: 380px;
+    box-shadow: var(--bubble-peer-shadow);
+  }
+  .file-ext {
+    width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 11px; text-transform: uppercase;
+  }
+  .file-info { flex: 1; min-width: 0; }
+  .file-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-size { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .file-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .file-copy {
+    background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border-strong);
+    padding: 6px 10px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all .15s;
+  }
+  .file-copy:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .file-dl {
+    background: var(--accent); color: #fff; text-decoration: none;
+    padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    flex-shrink: 0; transition: opacity .15s;
+  }
+  .file-dl:hover { opacity: 0.88; }
+  #copiedBanner {
+    display: none; margin: 0 22px 8px;
+    background: var(--accent-soft); color: var(--accent);
+    border: 1px solid var(--border-strong); border-radius: 11px;
+    padding: 7px 14px; font-size: 12px; font-weight: 600;
+    align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .banner-btns { display: flex; gap: 6px; }
+  .banner-btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 7px;
+    padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .banner-btn.ghost { background: transparent; color: var(--text-2); }
+
+  /* 拖拽上传提示遮罩 */
+  #dropOverlay {
+    position: absolute; inset: 14px; z-index: 40;
+    background: var(--glass); backdrop-filter: blur(8px);
+    border: 2px dashed var(--accent); border-radius: 16px;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    color: var(--accent); font-weight: 600; font-size: 15px; pointer-events: none;
+  }
+
+  /* 悬浮传输进度胶囊 */
+  #transferBar {
+    display: none; margin: 0 22px 10px;
+    background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: 13px; padding: 10px 16px;
+    align-items: center; gap: 14px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+  }
+  #transferText { font-size: 12.5px; color: var(--text); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .progress-track { width: 190px; height: 7px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .progress-fill { height: 100%; width: 0%; background: var(--bubble-self-bg); border-radius: 99px; transition: width .1s linear; }
+  #transferPct { font-size: 12px; font-weight: 700; color: var(--accent); width: 40px; text-align: right; }
+
+  /* 极简统一输入栏 */
+  .composer-wrap { padding: 0 22px 18px; }
+  .composer-box {
+    background: var(--surface);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 16px; padding: 10px 12px;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .composer-box:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  #msgInput {
+    width: 100%; resize: none; height: 50px; border: none; background: transparent;
+    color: var(--text); font-size: 14px; font-family: inherit; outline: none; line-height: 1.5;
+  }
+  .composer-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border);
+  }
+  .composer-tools { display: flex; align-items: center; gap: 6px; }
+  .tool-btn {
+    background: transparent; border: none; color: var(--text-2);
+    padding: 6px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all .15s;
+  }
+  .tool-btn:hover { background: var(--surface-2); color: var(--accent); }
+  .send-hint { font-size: 11px; color: var(--muted); margin-right: 10px; }
+  #sendBtn {
+    background: var(--bubble-self-bg); color: #fff; border: none;
+    padding: 7px 18px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    box-shadow: var(--bubble-self-shadow); transition: transform .15s, opacity .15s;
+  }
+  #sendBtn:hover { opacity: 0.94; transform: translateY(-1px); }
+
+  /* 弹窗（建群 / 大图预览） */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(9, 13, 22, 0.58);
+    backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; z-index: 200;
+  }
+  .modal-box {
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border-strong);
+    width: 390px; max-width: 92vw; border-radius: 18px; padding: 24px;
+    box-shadow: var(--shell-shadow); animation: popIn .22s ease;
+  }
+  .modal-box h3 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .modal-desc { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+  .modal-box input[type="text"] {
+    width: 100%; padding: 10px 13px; background: var(--chat-bg); color: var(--text);
+    border: 1.5px solid var(--border-strong); border-radius: 10px; margin-bottom: 12px; outline: none;
+  }
+  .modal-box input[type="text"]:focus { border-color: var(--accent); }
+  .member-checks {
+    max-height: 200px; overflow-y: auto; border: 1px solid var(--border);
+    background: var(--chat-bg); border-radius: 11px; padding: 6px 8px; margin-bottom: 16px;
+  }
+  .member-checks label {
+    display: flex; align-items: center; gap: 10px; padding: 8px 8px;
+    border-radius: 8px; cursor: pointer; font-size: 14px; transition: background .12s;
+  }
+  .member-checks label:hover { background: var(--surface-2); }
+  .member-checks input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .btn-cancel {
+    background: var(--surface-2); color: var(--text-2); border: none;
+    padding: 8px 15px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-ok {
+    background: var(--bubble-self-bg); color: #fff; border: none;
+    padding: 8px 18px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+
+  #imgPreviewModal { flex-direction: column; gap: 14px; }
+  #imgPreviewModal img { max-width: 88vw; max-height: 80vh; border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.55); }
+  .preview-bar { display: flex; align-items: center; gap: 14px; color: #fff; font-size: 13px; }
+  .preview-dl { background: rgba(255,255,255,0.16); color: #fff; padding: 6px 14px; border-radius: 99px; text-decoration: none; }
+
+  #toast {
+    position: fixed; top: 24px; left: 50%; transform: translateX(-50%);
+    background: #0f172a; color: #fff; padding: 10px 20px; border-radius: 99px;
+    font-size: 13px; font-weight: 500; display: none; z-index: 300;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.28);
+  }
+
+  @media (max-width: 760px) {
+    body { padding: 0; }
+    #app { border-radius: 0; border: none; }
+    .sidebar { width: 220px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<!-- 登录弹窗 -->
+<div id="loginOverlay">
+  <div class="login-card">
+    <div class="brand-mark">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+      </svg>
+    </div>
+    <h1>LinkFlow</h1>
+    <p>基于原生 Java Socket 的多人实时通信系统</p>
+    <div class="input-wrap">
+      <input id="usernameInput" type="text" maxlength="24" placeholder="输入您的昵称（如 Alice、Bob、Charlie）" autofocus />
+    </div>
+    <button id="loginBtn">进入聊天室</button>
+    <div id="loginError"></div>
+    <div class="login-foot">
+      <span>一对一私聊</span><span>·</span><span>定向群组</span><span>·</span><span>分片传文件</span>
+    </div>
+  </div>
+</div>
+
+<!-- 主界面 -->
+<div id="app">
+  <aside class="sidebar">
+    <div class="profile-bar">
+      <div class="profile-left">
+        <div class="avatar" id="myAvatar">?</div>
+        <div class="profile-meta">
+          <div class="profile-name" id="myName">未登录</div>
+          <div class="profile-status"><span class="dot-live"></span>在线 · 心跳正常</div>
+        </div>
+      </div>
+      <div class="icon-actions">
+        <button class="icon-btn" id="themeToggleBtn" title="切换浅色/深色主题">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+        </button>
+        <a class="icon-btn" href="/monitor.html" target="_blank" title="打开服务端实时监控台">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path>
+          </svg>
+        </a>
+      </div>
+    </div>
+
+    <div class="section-header">
+      <span>在线用户 · 私聊</span>
+      <span class="count-pill" id="onlineCount">0</span>
+    </div>
+    <div class="list-scroll" id="onlineList" style="max-height:42%;"></div>
+
+    <div class="section-header">
+      <span>我的群组 · 组通信</span>
+      <button class="btn-create-group" id="openCreateGroupBtn">+ 建群</button>
+    </div>
+    <div class="list-scroll" id="groupList"></div>
+  </aside>
+
+  <main class="main" id="mainArea">
+    <div id="welcomePane">
+      <div class="welcome-icon">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+      </div>
+      <h2>选择联系人，开始即时沟通</h2>
+      <p>点击左侧在线用户发起<b>一对一私聊</b>，或点击「<b>+ 建群</b>」勾选至少 2 名在线成员开启<b>定向群组通信</b>。支持直接拖拽图片或大文件到窗口内发送。</p>
+      <div class="feature-chips">
+        <span class="chip">点对点定向路由</span>
+        <span class="chip">64KB 分片零卡顿传输</span>
+        <span class="chip">断网心跳自动剔除</span>
+        <span class="chip">多标签页可模拟多人</span>
+      </div>
+    </div>
+
+    <div id="chatPane">
+      <div id="dropOverlay">松开鼠标，立即发送图片或文件</div>
+
+      <div class="chat-header">
+        <div class="chat-header-left">
+          <div class="avatar avatar-sm" id="chatAvatar">?</div>
+          <div style="min-width:0;">
+            <div class="chat-title" id="chatTitle">-</div>
+            <div class="chat-sub" id="chatSub">-</div>
+          </div>
+        </div>
+        <button class="btn-leave" id="leaveGroupBtn" style="display:none;">退出群组</button>
+      </div>
+
+      <div class="messages" id="messageList"></div>
+
+      <div id="transferBar">
+        <div id="transferText">正在传输...</div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div id="transferPct">0%</div>
+      </div>
+
+      <div id="copiedBanner">
+        <span id="copiedBannerText">已复制附件</span>
+        <div class="banner-btns">
+          <button class="banner-btn" id="pasteSendBtn">直接发送到当前会话</button>
+          <button class="banner-btn ghost" id="clearCopiedBtn">清除</button>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer-box">
+          <textarea id="msgInput" placeholder="写点什么... 支持 Ctrl+V 直接粘贴截图/文件，或拖拽发送"></textarea>
+          <div class="composer-foot">
+            <div class="composer-tools">
+              <button class="tool-btn" id="sendImgBtn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                图片
+              </button>
+              <button class="tool-btn" id="sendFileBtn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                文件
+              </button>
+              <input type="file" id="imgInput" accept="image/*" style="display:none;" />
+              <input type="file" id="fileInput" style="display:none;" />
+            </div>
+            <div style="display:flex;align-items:center;">
+              <span class="send-hint">Enter 发送</span>
+              <button id="sendBtn">
+                发送
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 建群弹窗 -->
+<div class="modal-bg" id="createGroupModal">
+  <div class="modal-box">
+    <h3>发起群组通信</h3>
+    <div class="modal-desc">请从在线列表中勾选至少 2 名其他成员（定向转发，非全员广播）</div>
+    <input type="text" id="groupNameInput" placeholder="输入群组名称" />
+    <div class="member-checks" id="groupMemberChecks"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="cancelGroupBtn">取消</button>
+      <button class="btn-ok" id="confirmGroupBtn">创建群组</button>
+    </div>
+  </div>
+</div>
+
+<!-- 原图预览弹窗 -->
+<div class="modal-bg" id="imgPreviewModal" onclick="this.style.display='none'">
+  <img id="imgPreviewEl" src="" alt="预览" onclick="event.stopPropagation()" />
+  <div class="preview-bar" onclick="event.stopPropagation()">
+    <span id="imgPreviewName"></span>
+    <button class="preview-dl" id="imgPreviewCopy" style="border:none;cursor:pointer;">复制图片</button>
+    <a class="preview-dl" id="imgPreviewDl" href="#" download>保存原图</a>
+  </div>
+</div>
+
+<script>
+const CHUNK_SIZE = 64 * 1024;
+const AVATAR_GRADIENTS = [
+  'linear-gradient(135deg, #4f46e5, #06b6d4)',
+  'linear-gradient(135deg, #ec4899, #f97316)',
+  'linear-gradient(135deg, #10b981, #0ea5e9)',
+  'linear-gradient(135deg, #8b5cf6, #ec4899)',
+  'linear-gradient(135deg, #f59e0b, #ef4444)',
+  'linear-gradient(135deg, #14b8a6, #6366f1)'
+];
+
+let ws = null;
+let myUsername = '';
+let onlineUsers = [];
+let groups = {};
+let histories = {};
+let unread = {};
+let currentChat = null;
+let incomingFiles = {};
+let heartbeatTimer = null;
+let hideProgressTimer = null;
+let copiedAttachment = null; // { file: File, isImage: boolean }
+let previewCurrentItem = null;
+
+function avatarStyle(name) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.display = 'none', 3200);
+}
+
+function fmtTime(ts) {
+  return new Date(ts || Date.now()).toTimeString().slice(0, 8);
+}
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function getExt(name) {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1, dot + 5) : 'FILE';
+}
+
+// 主题切换
+document.getElementById('themeToggleBtn').onclick = () => {
+  const html = document.documentElement;
+  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  localStorage.setItem('linkflow_theme', next);
+};
+const savedTheme = localStorage.getItem('linkflow_theme');
+if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+
+function connectAndLogin() {
+  const name = document.getElementById('usernameInput').value.trim();
+  const errEl = document.getElementById('loginError');
+  if (!name) { errEl.textContent = '请输入用户昵称'; return; }
+  errEl.textContent = '正在建立 Socket 连接...';
+
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.binaryType = 'arraybuffer';
+
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'login', username: name }));
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === 'string') handleJson(JSON.parse(ev.data));
+    else handleBinaryChunk(ev.data);
+  };
+  ws.onclose = () => {
+    clearInterval(heartbeatTimer);
+    if (myUsername) showToast('与服务器的连接已断开，请刷新页面重新登录');
+  };
+  ws.onerror = () => { errEl.textContent = '无法连接服务器，请确认后端已启动'; };
+}
+
+function handleJson(msg) {
+  switch (msg.type) {
+    case 'login_resp':
+      if (msg.ok) {
+        myUsername = msg.username;
+        document.getElementById('loginOverlay').style.display = 'none';
+        document.getElementById('myName').textContent = myUsername;
+        const av = document.getElementById('myAvatar');
+        av.textContent = myUsername[0].toUpperCase();
+        av.style.background = avatarStyle(myUsername);
+        document.title = `${myUsername} · LinkFlow`;
+        heartbeatTimer = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
+        }, 5000);
+      } else {
+        document.getElementById('loginError').textContent = msg.message || '登录失败';
+        ws.close();
+      }
+      break;
+
+    case 'online_list':
+      onlineUsers = msg.users || [];
+      renderSidebar();
+      break;
+
+    case 'private_text':
+      pushMessage('U:' + msg.from, { kind: 'text', from: msg.from, text: msg.text, ts: msg.ts });
+      break;
+
+    case 'group_created': {
+      groups[msg.groupId] = { groupId: msg.groupId, groupName: msg.groupName, members: msg.members };
+      pushMessage('G:' + msg.groupId, { kind: 'system', text: `${msg.creator} 创建了群组「${msg.groupName}」 · 成员：${msg.members.join('、')}` });
+      renderSidebar();
+      if (msg.creator === myUsername) selectChat('group', msg.groupId);
+      break;
+    }
+
+    case 'group_update':
+      if (groups[msg.groupId]) {
+        groups[msg.groupId].groupName = msg.groupName;
+        groups[msg.groupId].members = msg.members;
+        pushMessage('G:' + msg.groupId, { kind: 'system', text: msg.notice });
+        renderSidebar();
+        if (currentChat && currentChat.key === 'G:' + msg.groupId) updateHeader();
+      }
+      break;
+
+    case 'group_text':
+      pushMessage('G:' + msg.groupId, { kind: 'text', from: msg.from, text: msg.text, ts: msg.ts });
+      break;
+
+    case 'file_meta': {
+      const chatKey = msg.scope === 'private' ? ('U:' + msg.from) : ('G:' + msg.targetId);
+      incomingFiles[msg.transferId] = { meta: msg, chatKey, chunks: [], receivedBytes: 0, startMs: Date.now() };
+      updateProgress(`正在接收${msg.isImage ? '图片' : '文件'}: ${msg.fileName}`, 0, msg.fileSize, 0);
+      break;
+    }
+
+    case 'file_complete': {
+      const t = incomingFiles[msg.transferId];
+      if (t) {
+        delete incomingFiles[msg.transferId];
+        const blob = new Blob(t.chunks, { type: t.meta.mimeType || 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        updateProgress(`接收完成: ${t.meta.fileName}`, t.meta.fileSize, t.meta.fileSize, 0);
+        pushMessage(t.chatKey, {
+          kind: t.meta.isImage ? 'image' : 'file',
+          from: t.meta.from, fileName: t.meta.fileName, fileSize: t.meta.fileSize, url, blob, ts: t.meta.ts
+        });
+      }
+      break;
+    }
+
+    case 'file_cancel':
+      delete incomingFiles[msg.transferId];
+      showToast('对方取消了文件传输: ' + (msg.reason || ''));
+      break;
+
+    case 'error':
+      showToast(msg.message || '操作失败');
+      break;
+  }
+}
+
+function handleBinaryChunk(arrayBuffer) {
+  const view = new DataView(arrayBuffer);
+  const idLen = view.getUint16(0, false);
+  const transferId = new TextDecoder().decode(new Uint8Array(arrayBuffer, 2, idLen));
+  const chunkData = arrayBuffer.slice(2 + idLen + 4);
+  const t = incomingFiles[transferId];
+  if (!t) return;
+  t.chunks.push(chunkData);
+  t.receivedBytes += chunkData.byteLength;
+  const elapsedSec = Math.max(0.05, (Date.now() - t.startMs) / 1000);
+  updateProgress(`正在接收${t.meta.isImage ? '图片' : '文件'}: ${t.meta.fileName}`, t.receivedBytes, t.meta.fileSize, t.receivedBytes / elapsedSec);
+}
+
+function updateProgress(label, done, total, speedBps) {
+  const bar = document.getElementById('transferBar');
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 100;
+  const speedText = speedBps > 0 ? ` · ${fmtSize(speedBps)}/s` : '';
+  bar.style.display = 'flex';
+  document.getElementById('transferText').textContent = `${label} (${fmtSize(done)} / ${fmtSize(total)}${speedText})`;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('transferPct').textContent = pct + '%';
+
+  clearTimeout(hideProgressTimer);
+  if (pct >= 100) hideProgressTimer = setTimeout(() => { bar.style.display = 'none'; }, 2600);
+}
+
+function pushMessage(chatKey, item) {
+  if (!histories[chatKey]) histories[chatKey] = [];
+  histories[chatKey].push(item);
+  if (currentChat && currentChat.key === chatKey) {
+    appendMessageDom(item);
+    scrollBottom();
+  } else {
+    unread[chatKey] = (unread[chatKey] || 0) + 1;
+    renderSidebar();
+  }
+}
+
+function renderSidebar() {
+  const others = onlineUsers.filter(u => u !== myUsername);
+  document.getElementById('onlineCount').textContent = others.length;
+
+  const uList = document.getElementById('onlineList');
+  uList.innerHTML = '';
+  if (others.length === 0) {
+    uList.innerHTML = '<div class="empty-tip">暂无其他在线用户<br>可新开标签页登录测试</div>';
+  } else {
+    others.forEach(u => {
+      const key = 'U:' + u;
+      const div = document.createElement('div');
+      div.className = 'nav-item' + (currentChat && currentChat.key === key ? ' active' : '');
+      div.innerHTML = `
+        <div class="nav-left">
+          <div class="avatar avatar-sm" style="background:${avatarStyle(u)}">${escapeHtml(u[0].toUpperCase())}</div>
+          <div class="nav-info">
+            <div class="nav-name">${escapeHtml(u)}</div>
+            <div class="nav-sub">在线 · 点击私聊</div>
+          </div>
+        </div>
+        ${unread[key] ? `<span class="badge">${unread[key]}</span>` : ''}`;
+      div.onclick = () => selectChat('private', u);
+      uList.appendChild(div);
+    });
+  }
+
+  const gList = document.getElementById('groupList');
+  gList.innerHTML = '';
+  const gArr = Object.values(groups);
+  if (gArr.length === 0) {
+    gList.innerHTML = '<div class="empty-tip">点击「+ 建群」发起多人组通信</div>';
+  } else {
+    gArr.forEach(g => {
+      const key = 'G:' + g.groupId;
+      const div = document.createElement('div');
+      div.className = 'nav-item' + (currentChat && currentChat.key === key ? ' active' : '');
+      div.innerHTML = `
+        <div class="nav-left">
+          <div class="avatar avatar-sm" style="background:${avatarStyle(g.groupName)}">#</div>
+          <div class="nav-info">
+            <div class="nav-name">${escapeHtml(g.groupName)}</div>
+            <div class="nav-sub">${g.members.length} 人在线</div>
+          </div>
+        </div>
+        ${unread[key] ? `<span class="badge">${unread[key]}</span>` : ''}`;
+      div.onclick = () => selectChat('group', g.groupId);
+      gList.appendChild(div);
+    });
+  }
+}
+
+function selectChat(scope, id) {
+  const key = (scope === 'private' ? 'U:' : 'G:') + id;
+  currentChat = { scope, id, key };
+  delete unread[key];
+  document.getElementById('welcomePane').style.display = 'none';
+  document.getElementById('chatPane').style.display = 'flex';
+  updateHeader();
+  renderSidebar();
+
+  const list = document.getElementById('messageList');
+  list.innerHTML = '';
+  (histories[key] || []).forEach(appendMessageDom);
+  scrollBottom();
+  document.getElementById('msgInput').focus();
+}
+
+function updateHeader() {
+  if (!currentChat) return;
+  const av = document.getElementById('chatAvatar');
+  const leaveBtn = document.getElementById('leaveGroupBtn');
+  if (currentChat.scope === 'private') {
+    av.textContent = currentChat.id[0].toUpperCase();
+    av.style.background = avatarStyle(currentChat.id);
+    document.getElementById('chatTitle').textContent = currentChat.id;
+    document.getElementById('chatSub').textContent = '一对一定向通道 · 仅双方可见';
+    leaveBtn.style.display = 'none';
+  } else {
+    const g = groups[currentChat.id];
+    const gName = g ? g.groupName : currentChat.id;
+    av.textContent = '#';
+    av.style.background = avatarStyle(gName);
+    document.getElementById('chatTitle').textContent = gName;
+    document.getElementById('chatSub').textContent = g ? `${g.members.length} 名成员：${g.members.join('、')}` : '';
+    leaveBtn.style.display = 'inline-block';
+  }
+}
+
+function appendMessageDom(item) {
+  const list = document.getElementById('messageList');
+  if (item.kind === 'system') {
+    const div = document.createElement('div');
+    div.className = 'sys-notice';
+    div.textContent = item.text;
+    list.appendChild(div);
+    return;
+  }
+  const isSelf = item.from === myUsername;
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + (isSelf ? 'self' : 'peer');
+
+  const meta = document.createElement('div');
+  meta.className = 'msg-meta';
+  meta.textContent = `${isSelf ? '我' : item.from} · ${fmtTime(item.ts)}`;
+  row.appendChild(meta);
+
+  if (item.kind === 'text') {
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    b.textContent = item.text;
+    row.appendChild(b);
+  } else if (item.kind === 'image') {
+    const wrap = document.createElement('div');
+    wrap.className = 'img-wrap';
+    const img = document.createElement('img');
+    img.className = 'img-thumb';
+    img.src = item.url;
+    img.title = `${item.fileName} (${fmtSize(item.fileSize)}) - 点击查看大图`;
+    img.onclick = () => {
+      previewCurrentItem = item;
+      document.getElementById('imgPreviewEl').src = item.url;
+      document.getElementById('imgPreviewName').textContent = `${item.fileName} (${fmtSize(item.fileSize)})`;
+      const dl = document.getElementById('imgPreviewDl');
+      dl.href = item.url;
+      dl.download = item.fileName;
+      document.getElementById('imgPreviewModal').style.display = 'flex';
+    };
+    const acts = document.createElement('div');
+    acts.className = 'msg-actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'mini-act';
+    copyBtn.textContent = '复制图片';
+    copyBtn.onclick = () => copyImageItem(item);
+    const dlLink = document.createElement('a');
+    dlLink.className = 'mini-act';
+    dlLink.href = item.url;
+    dlLink.download = item.fileName;
+    dlLink.textContent = '保存';
+    acts.appendChild(copyBtn);
+    acts.appendChild(dlLink);
+    wrap.appendChild(img);
+    wrap.appendChild(acts);
+    row.appendChild(wrap);
+  } else if (item.kind === 'file') {
+    const card = document.createElement('div');
+    card.className = 'file-card';
+    card.innerHTML = `<div class="file-ext">${escapeHtml(getExt(item.fileName))}</div>
+      <div class="file-info">
+        <div class="file-name" title="${escapeHtml(item.fileName)}">${escapeHtml(item.fileName)}</div>
+        <div class="file-size">${fmtSize(item.fileSize)}</div>
+      </div>`;
+    const acts = document.createElement('div');
+    acts.className = 'file-actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'file-copy';
+    copyBtn.textContent = '复制';
+    copyBtn.title = '复制该文件，切换会话后按 Ctrl+V 即可直接粘贴发送';
+    copyBtn.onclick = () => copyFileItem(item);
+    const a = document.createElement('a');
+    a.className = 'file-dl';
+    a.href = item.url;
+    a.download = item.fileName;
+    a.textContent = '下载';
+    acts.appendChild(copyBtn);
+    acts.appendChild(a);
+    card.appendChild(acts);
+    row.appendChild(card);
+  }
+  list.appendChild(row);
+}
+
+function scrollBottom() {
+  const list = document.getElementById('messageList');
+  list.scrollTop = list.scrollHeight;
+}
+
+function sendCurrentText() {
+  if (!currentChat || !ws || ws.readyState !== WebSocket.OPEN) return;
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  const ts = Date.now();
+  if (currentChat.scope === 'private') {
+    ws.send(JSON.stringify({ type: 'private_text', to: currentChat.id, text }));
+  } else {
+    ws.send(JSON.stringify({ type: 'group_text', groupId: currentChat.id, text }));
+  }
+  pushMessage(currentChat.key, { kind: 'text', from: myUsername, text, ts });
+}
+
+async function sendFileChunked(file, isImage) {
+  if (!currentChat || !ws || ws.readyState !== WebSocket.OPEN) return;
+  const target = { ...currentChat };
+  const transferId = Math.random().toString(36).slice(2, 12);
+  const idBytes = new TextEncoder().encode(transferId);
+  const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+  const ts = Date.now();
+  const startMs = Date.now();
+
+  ws.send(JSON.stringify({
+    type: 'file_meta', transferId, scope: target.scope, targetId: target.id,
+    fileName: file.name, fileSize: file.size, isImage,
+    mimeType: file.type || 'application/octet-stream', totalChunks
+  }));
+  updateProgress(`正在发送${isImage ? '图片' : '文件'}: ${file.name}`, 0, file.size, 0);
+
+  let offset = 0;
+  let chunkIndex = 0;
+  while (offset < file.size) {
+    while (ws.bufferedAmount > 512 * 1024) {
+      await new Promise(r => setTimeout(r, 15));
+    }
+    const buf = await file.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
+    const packet = new ArrayBuffer(2 + idBytes.length + 4 + buf.byteLength);
+    const view = new DataView(packet);
+    view.setUint16(0, idBytes.length, false);
+    new Uint8Array(packet, 2, idBytes.length).set(idBytes);
+    view.setUint32(2 + idBytes.length, chunkIndex, false);
+    new Uint8Array(packet, 2 + idBytes.length + 4).set(new Uint8Array(buf));
+    ws.send(packet);
+
+    offset += buf.byteLength;
+    chunkIndex++;
+    const elapsedSec = Math.max(0.05, (Date.now() - startMs) / 1000);
+    updateProgress(`正在发送${isImage ? '图片' : '文件'}: ${file.name}`, offset, file.size, offset / elapsedSec);
+    await new Promise(r => setTimeout(r, 0));
+  }
+
+  ws.send(JSON.stringify({ type: 'file_complete', transferId }));
+  updateProgress(`发送完成: ${file.name}`, file.size, file.size, 0);
+  pushMessage(target.key, {
+    kind: isImage ? 'image' : 'file', from: myUsername,
+    fileName: file.name, fileSize: file.size, url: URL.createObjectURL(file), blob: file, ts
+  });
+}
+
+function setCopiedAttachment(file, isImage) {
+  copiedAttachment = { file, isImage };
+  document.getElementById('copiedBannerText').textContent =
+    `已复制${isImage ? '图片' : '文件'}: ${file.name} (${fmtSize(file.size)}) · 按 Ctrl+V 可直接粘贴发送`;
+  document.getElementById('copiedBanner').style.display = 'flex';
+}
+
+function clearCopiedAttachment() {
+  copiedAttachment = null;
+  document.getElementById('copiedBanner').style.display = 'none';
+}
+
+async function blobToPngBlob(blob) {
+  if (blob.type === 'image/png') return blob;
+  const imgUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = imgUrl;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || img.width;
+    canvas.height = img.naturalHeight || img.height;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    return await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  } finally {
+    URL.revokeObjectURL(imgUrl);
+  }
+}
+
+async function copyImageItem(item) {
+  try {
+    const blob = item.blob || await (await fetch(item.url)).blob();
+    const file = new File([blob], item.fileName, { type: blob.type || 'image/png' });
+    setCopiedAttachment(file, true);
+
+    if (navigator.clipboard && window.ClipboardItem) {
+      const pngBlob = await blobToPngBlob(blob);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+      showToast(`已复制图片「${item.fileName}」到剪贴板，可在任意软件或会话中 Ctrl+V 粘贴`);
+    } else {
+      showToast(`已复制图片「${item.fileName}」，可在任意会话中按 Ctrl+V 粘贴发送`);
+    }
+  } catch (err) {
+    showToast(`已复制到应用内剪贴板，可在任意会话中按 Ctrl+V 粘贴发送`);
+  }
+}
+
+async function copyFileItem(item) {
+  try {
+    const blob = item.blob || await (await fetch(item.url)).blob();
+    const file = new File([blob], item.fileName, { type: blob.type || 'application/octet-stream' });
+    setCopiedAttachment(file, false);
+
+    const ext = getExt(item.fileName).toLowerCase();
+    const textExts = ['txt','md','json','csv','js','ts','java','py','html','css','xml','log','c','cpp','h','sql','yml','yaml'];
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      if (textExts.includes(ext) && blob.size <= 512 * 1024) {
+        const text = await blob.text();
+        await navigator.clipboard.writeText(text);
+        showToast(`已复制文件「${item.fileName}」（内容已写入系统剪贴板，也可 Ctrl+V 转发文件）`);
+      } else {
+        await navigator.clipboard.writeText(item.fileName);
+        showToast(`已复制文件「${item.fileName}」，切换会话按 Ctrl+V 或点击上方按钮即可粘贴发送`);
+      }
+    } else {
+      showToast(`已复制文件「${item.fileName}」，切换会话按 Ctrl+V 即可粘贴发送`);
+    }
+  } catch (err) {
+    showToast(`已复制文件「${item.fileName}」，按 Ctrl+V 即可粘贴发送`);
+  }
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+}
+
+// 拖拽发送图片/文件
+const chatPaneEl = document.getElementById('chatPane');
+const dropOverlay = document.getElementById('dropOverlay');
+let dragCounter = 0;
+chatPaneEl.addEventListener('dragenter', e => { e.preventDefault(); dragCounter++; dropOverlay.style.display = 'flex'; });
+chatPaneEl.addEventListener('dragover', e => e.preventDefault());
+chatPaneEl.addEventListener('dragleave', () => { dragCounter--; if (dragCounter <= 0) { dragCounter = 0; dropOverlay.style.display = 'none'; } });
+chatPaneEl.addEventListener('drop', e => {
+  e.preventDefault(); dragCounter = 0; dropOverlay.style.display = 'none';
+  for (const file of e.dataTransfer.files) {
+    sendFileChunked(file, file.type.startsWith('image/'));
+  }
+});
+
+// 支持 Ctrl+V 直接粘贴截图、本地复制的图片/文件，或粘贴已复制的聊天附件
+document.addEventListener('paste', e => {
+  if (!currentChat || document.getElementById('loginOverlay').style.display !== 'none') return;
+  const cd = e.clipboardData;
+  if (!cd) return;
+
+  const files = [];
+  if (cd.items) {
+    for (const item of cd.items) {
+      if (item.kind === 'file') {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+  } else if (cd.files && cd.files.length > 0) {
+    for (const f of cd.files) files.push(f);
+  }
+
+  if (files.length > 0) {
+    e.preventDefault();
+    for (const raw of files) {
+      const isImg = raw.type.startsWith('image/');
+      let fileToSend = raw;
+      if (!raw.name || raw.name === 'image.png') {
+        const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+        const ext = isImg ? (raw.type.split('/')[1] || 'png') : 'bin';
+        fileToSend = new File([raw], `paste_${stamp}.${ext}`, { type: raw.type || 'application/octet-stream' });
+      }
+      sendFileChunked(fileToSend, isImg);
+    }
+    showToast(`正在粘贴发送 ${files.length} 个${files[0].type.startsWith('image/') ? '图片' : '文件'}...`);
+    return;
+  }
+
+  // 若系统剪贴板无文件，但应用内刚点了“复制文件/图片”，支持直接 Ctrl+V 转发
+  const plainText = cd.getData('text/plain');
+  if (copiedAttachment && (!plainText || plainText === copiedAttachment.file.name)) {
+    e.preventDefault();
+    sendFileChunked(copiedAttachment.file, copiedAttachment.isImage);
+    showToast(`已粘贴发送: ${copiedAttachment.file.name}`);
+  }
+});
+
+document.getElementById('pasteSendBtn').onclick = () => {
+  if (!copiedAttachment || !currentChat) return;
+  sendFileChunked(copiedAttachment.file, copiedAttachment.isImage);
+  showToast(`已发送: ${copiedAttachment.file.name}`);
+};
+document.getElementById('clearCopiedBtn').onclick = clearCopiedAttachment;
+document.getElementById('imgPreviewCopy').onclick = () => {
+  if (previewCurrentItem) copyImageItem(previewCurrentItem);
+};
+
+// 按钮与快捷键绑定
+document.getElementById('loginBtn').onclick = connectAndLogin;
+document.getElementById('usernameInput').addEventListener('keydown', e => { if (e.key === 'Enter') connectAndLogin(); });
+document.getElementById('sendBtn').onclick = sendCurrentText;
+document.getElementById('msgInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendCurrentText(); }
+});
+document.getElementById('sendImgBtn').onclick = () => document.getElementById('imgInput').click();
+document.getElementById('sendFileBtn').onclick = () => document.getElementById('fileInput').click();
+document.getElementById('imgInput').onchange = e => { if (e.target.files[0]) sendFileChunked(e.target.files[0], true); e.target.value = ''; };
+document.getElementById('fileInput').onchange = e => { if (e.target.files[0]) sendFileChunked(e.target.files[0], false); e.target.value = ''; };
+
+document.getElementById('openCreateGroupBtn').onclick = () => {
+  const others = onlineUsers.filter(u => u !== myUsername);
+  if (others.length < 2) {
+    showToast(`当前其他在线用户仅 ${others.length} 人，建群至少需要 2 名其他用户`);
+    return;
+  }
+  document.getElementById('groupNameInput').value = `${myUsername}的讨论组`;
+  document.getElementById('groupMemberChecks').innerHTML = others
+    .map(u => `<label><input type="checkbox" value="${escapeHtml(u)}"> ${escapeHtml(u)}</label>`).join('');
+  document.getElementById('createGroupModal').style.display = 'flex';
+};
+document.getElementById('cancelGroupBtn').onclick = () => document.getElementById('createGroupModal').style.display = 'none';
+document.getElementById('confirmGroupBtn').onclick = () => {
+  const checked = [...document.querySelectorAll('#groupMemberChecks input:checked')].map(el => el.value);
+  if (checked.length < 2) { showToast('请至少勾选 2 名其他在线用户！'); return; }
+  const groupName = document.getElementById('groupNameInput').value.trim() || `${myUsername}的讨论组`;
+  ws.send(JSON.stringify({ type: 'group_create', groupName, members: checked }));
+  document.getElementById('createGroupModal').style.display = 'none';
+};
+document.getElementById('leaveGroupBtn').onclick = () => {
+  if (!currentChat || currentChat.scope !== 'group') return;
+  ws.send(JSON.stringify({ type: 'group_leave', groupId: currentChat.id }));
+  delete groups[currentChat.id];
+  currentChat = null;
+  document.getElementById('chatPane').style.display = 'none';
+  document.getElementById('welcomePane').style.display = 'flex';
+  renderSidebar();
+};
+</script>
+</body>
+</html>

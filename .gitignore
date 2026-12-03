@@ -1,0 +1,9 @@
+out/
+downloads/
+*.class
+*.log
+cloudflared-*.yml
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
