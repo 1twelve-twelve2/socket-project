@@ -767,19 +767,23 @@ document.getElementById('themeToggleBtn').onclick = () => {
 const savedTheme = localStorage.getItem('linkflow_theme');
 if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
 
-function startSignalField() {
+function createSignalField() {
   const canvas = document.getElementById('signalField');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   const root = document.documentElement;
+  const chatArea = document.getElementById('mainArea');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const palette = [[138, 176, 138], [168, 201, 168], [197, 224, 197], [232, 244, 232]];
+  const pulseDuration = 2600;
   let width = 0;
   let height = 0;
+  let chatStart = 0;
   let frame = 0;
-  let lastDraw = null;
-  let elapsed = 0;
+  let lastDraw = -Infinity;
+  let lastBeat = null;
+  let colorOffset = 0;
 
   function signalColor(phase, opacity, lift = 0) {
     const index = (phase % 1) * palette.length;
@@ -795,22 +799,22 @@ function startSignalField() {
   }
 
   function pulseAt(x, head) {
-    const distance = (x - head + 1.5) % 1 - 0.5;
+    const distance = x - head;
     const spread = distance < 0 ? 0.092 : 0.033;
     const normalized = distance / spread;
     return Math.exp(-normalized * normalized);
   }
 
-  function draw() {
+  function draw(now = performance.now()) {
     if (!width || !height) return;
     const dark = root.dataset.theme === 'dark';
     const middle = height * 0.51;
     const amplitude = Math.min(108, height * 0.18, width * 0.20);
-    const time = elapsed / 1000;
-    const travel = time * 0.09;
-    const head = (0.82 + travel) % 1;
-    const echo = (0.51 + travel) % 1;
-    const colorTime = time / 26;
+    const progress = lastBeat === null || reducedMotion.matches ? 1 : Math.min(1, (now - lastBeat) / pulseDuration);
+    const strength = Math.min(progress / 0.13, (1 - progress) / 0.38, 1);
+    const travel = (1 - chatStart) * 0.92 * progress;
+    const head = chatStart + (1 - chatStart) * 0.04 + travel;
+    const colorPhase = colorOffset + progress * 0.10;
     const colorLift = dark ? 0.2 : 0;
     const steps = Math.max(320, Math.ceil(width / 1.6));
     ctx.clearRect(0, 0, width, height);
@@ -820,8 +824,8 @@ function startSignalField() {
     for (let i = 0; i <= colorStops; i++) {
       const x = i / colorStops;
       const fade = Math.min(1, x * 6, (1 - x) * 8);
-      const pulse = Math.max(pulseAt(x, head), 0.60 * pulseAt(x, echo));
-      ink.addColorStop(x, signalColor(colorTime + x * 0.74, fade * (0.70 + 0.30 * pulse), colorLift));
+      const pulse = strength * pulseAt(x, head);
+      ink.addColorStop(x, signalColor(colorPhase + x * 0.74, fade * (0.58 + 0.42 * pulse), colorLift));
     }
     ctx.beginPath();
     for (let i = 0; i <= steps; i++) {
@@ -830,8 +834,8 @@ function startSignalField() {
       const carrier = Math.sin(phase * 21 + 0.3 + 1.1 * Math.sin(phase * 5));
       const spike = carrier * (0.29 + 0.71 * carrier * carrier);
       const ripple = 0.12 * Math.sin(phase * 52 - 0.3);
-      const pulse = Math.max(pulseAt(x, head), 0.60 * pulseAt(x, echo));
-      const y = middle + amplitude * (0.08 + 0.92 * pulse) * (spike + ripple);
+      const pulse = strength * pulseAt(x, head);
+      const y = middle + amplitude * pulse * (spike + ripple);
       if (i === 0) ctx.moveTo(0, y);
       else ctx.lineTo(x * width, y);
     }
@@ -843,26 +847,35 @@ function startSignalField() {
     ctx.stroke();
   }
 
+  function pulseIsActive(now) {
+    return lastBeat !== null && now - lastBeat < pulseDuration && !reducedMotion.matches && !document.hidden;
+  }
+
   function animate(now) {
-    if (lastDraw === null || now - lastDraw >= 31) {
-      if (lastDraw !== null) elapsed += now - lastDraw;
+    if (!pulseIsActive(now)) {
+      draw(now);
+      return;
+    }
+    if (now - lastDraw >= 31) {
       lastDraw = now;
-      draw();
+      draw(now);
     }
     frame = requestAnimationFrame(animate);
   }
 
   function syncMotion() {
     cancelAnimationFrame(frame);
-    lastDraw = null;
-    draw();
-    if (!reducedMotion.matches && !document.hidden) frame = requestAnimationFrame(animate);
+    const now = performance.now();
+    lastDraw = now;
+    draw(now);
+    if (pulseIsActive(now)) frame = requestAnimationFrame(animate);
   }
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
     width = bounds.width;
     height = bounds.height;
+    chatStart = width ? (chatArea.getBoundingClientRect().left - bounds.left) / width : 0;
     const scale = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
@@ -871,14 +884,28 @@ function startSignalField() {
   }
 
   new ResizeObserver(resize).observe(canvas);
-  new MutationObserver(draw).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(() => draw()).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   reducedMotion.addEventListener('change', syncMotion);
   document.addEventListener('visibilitychange', syncMotion);
   resize();
-  syncMotion();
+  return {
+    beat() {
+      lastBeat = performance.now();
+      colorOffset = (colorOffset + 0.10) % 1;
+      syncMotion();
+    },
+    reset() {
+      lastBeat = null;
+      syncMotion();
+    }
+  };
 }
 
-startSignalField();
+const signalField = createSignalField();
+
+function sendHeartbeat() {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
+}
 
 function connectAndLogin() {
   const name = document.getElementById('usernameInput').value.trim();
@@ -897,6 +924,7 @@ function connectAndLogin() {
   };
   ws.onclose = () => {
     clearInterval(heartbeatTimer);
+    signalField?.reset();
     stopTyping();
     typingPeers.forEach(timer => clearTimeout(timer));
     typingPeers.clear();
@@ -915,13 +943,16 @@ function handleJson(msg) {
         document.getElementById('myName').textContent = myUsername;
         setUserAvatar(document.getElementById('myAvatar'), myUsername);
         document.title = `${myUsername} · LinkFlow`;
-        heartbeatTimer = setInterval(() => {
-          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
-        }, 5000);
+        sendHeartbeat();
+        heartbeatTimer = setInterval(sendHeartbeat, 5000);
       } else {
         document.getElementById('loginError').textContent = msg.message || '登录失败';
         ws.close();
       }
+      break;
+
+    case 'pong':
+      if (myUsername) signalField?.beat();
       break;
 
     case 'online_list':
